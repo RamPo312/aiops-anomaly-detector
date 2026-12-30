@@ -1,0 +1,25 @@
+name: CI-CD
+on: {push: {branches: [main]}, pull_request: {}}
+permissions: {id-token: write, contents: read}
+env: {AWS_REGION: us-east-1, ECR_REPOSITORY: aiops-anomaly-detector, EKS_CLUSTER: aiops-anomaly-detector}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with: {python-version: "3.12"}
+    - run: pip install -r requirements-dev.txt && pytest -q
+  build-deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: aws-actions/configure-aws-credentials@v4
+      with: {role-to-assume: "${{ secrets.AWS_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+    - id: ecr
+      uses: aws-actions/amazon-ecr-login@v2
+    - run: docker build -t ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }} . && docker push ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+    - run: aws eks update-kubeconfig --region $AWS_REGION --name $EKS_CLUSTER
+    - run: helm upgrade --install aiops-anomaly-detector helm/aiops-anomaly-detector -n aiops --create-namespace --set image.repository=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }} --set image.tag=${{ github.sha }}
