@@ -1,0 +1,6 @@
+apiVersion: v2
+name: aiops-anomaly-detector
+description: AIOps anomaly detector on EKS
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
